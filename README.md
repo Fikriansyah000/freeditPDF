@@ -50,7 +50,7 @@ py -3.13 -m venv .venv
 
 [Pemeriksaan Windows](https://github.com/Fikriansyah000/freeditPDF/actions/workflows/ci.yml) mencakup isi dan urutan halaman hasil, antarmuka, penanganan kegagalan, serta simulasi distribusi. [Build kandidat MSIX](https://github.com/Fikriansyah000/freeditPDF/actions/workflows/build-web-msix.yml) berjalan terpisah.
 
-[Panduan kontribusi](CONTRIBUTING.md) · [Build dan CLI](docs/pengembangan.md) · [Pedoman perilaku](CODE_OF_CONDUCT.md)
+[Hasil verifikasi Windows](docs/verifikasi-windows.md) · [Panduan kontribusi](CONTRIBUTING.md) · [Build dan CLI](docs/pengembangan.md) · [Pedoman perilaku](CODE_OF_CONDUCT.md)
 
 ## Lisensi
 
