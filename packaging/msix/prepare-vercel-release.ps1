@@ -48,9 +48,9 @@ try {
             InstallerUri = $installerUri
             PackageUri = $packageUri
             OutputDirectory = $stage
+            HoursBetweenUpdateChecks = 0
             Test = $Test
         }
-        if ($Test) { $installerArguments.HoursBetweenUpdateChecks = 0 }
         & (Join-Path $PSScriptRoot 'new-appinstaller.ps1') @installerArguments | Out-Null
 
         $next = ([xml] (Get-Content -Raw -Encoding UTF8 -LiteralPath $stagedInstaller)).AppInstaller

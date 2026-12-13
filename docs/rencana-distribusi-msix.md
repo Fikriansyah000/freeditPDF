@@ -24,8 +24,8 @@ Pengguna hanya menerima tautan HTTPS resmi ke `FreditPDF.appinstaller`. Mereka m
 | Perangkat sasaran | Mulai dengan Windows 11 x64 yang masih didukung dan App Installer terkini. Inventarisasi versi Windows penerima lama. Jika Windows 10 diperlukan, pilih skema XML yang sesuai dan masukkan perangkat tersebut ke matriks uji. | Sebelum menetapkan versi minimum manifest. Skema App Installer 2021 memerlukan build 22000 atau lebih baru. [Referensi skema](https://learn.microsoft.com/en-us/uwp/schemas/appinstallerschema/app-installer-file) |
 | Identitas aplikasi | Nama tampilan `Fredit PDF`, usulan `Identity.Name` berupa `FreditPDF.Desktop`, `Application.Id` berupa `FreditPDF`, arsitektur `x64`. | Kunci identitas produksi sebelum distribusi pertama. Gunakan identitas dan URL terpisah untuk pengujian internal. |
 | Penerbit dan sertifikat | Tetapkan pemilik rilis dan nama penerbit resmi. Untuk distribusi umum, gunakan sertifikat penandatanganan kode yang dipercaya perangkat sasaran. Jika penerbit terdaftar di Indonesia, prioritaskan pengecekan penyedia sertifikat yang menerima jenis identitas dan wilayah tersebut. | Sebelum uji produksi. Daftar wilayah Public Trust Azure Artifact Signing yang diperiksa belum mencakup Indonesia. [Opsi penandatanganan MSIX](https://learn.microsoft.com/en-us/windows/msix/package/signing-package-overview) |
-| Hosting | Gunakan proyek statis Vercel dengan domain produksi tetap untuk App Installer dan jalur terpisah per versi MSIX. | Hubungkan repo dan tetapkan domain produksi sebelum membuat installer publik. |
-| Frekuensi | Periksa saat peluncuran dengan jeda minimum 24 jam. Izinkan pengguna melanjutkan pekerjaan. | Uji kebijakan ini dalam kelompok kecil sebelum rilis luas. |
+| Hosting | Gunakan domain produksi `https://freeditpdf-vercel.vercel.app` dengan URL installer tetap dan jalur terpisah per versi MSIX. | Verifikasi unduhan installer dan MSIX setelah rilis pertama terbit. |
+| Frekuensi | Periksa setiap kali pengguna membuka aplikasi. | Uji kebijakan ini dalam kelompok kecil sebelum rilis luas. |
 
 ## 3. Tahapan pengembangan
 
@@ -69,24 +69,28 @@ Skrip menulis hasil ke `dist/msix/test/<versi>/` atau `dist/msix/release/<versi>
 
 ### Tahap C — Hosting Vercel dan App Installer
 
-| Berkas | Contoh alamat pada domain produksi | Aturan |
+Pengerjaan halaman unduhan dan rilis web dicatat di [Rencana rilis web Freedit PDF](rencana-rilis-web-vercel.md).
+
+| Berkas | Alamat pada domain produksi | Aturan |
 | --- | --- | --- |
-| Installer yang dibagikan | `https://fredit-pdf.vercel.app/FreditPDF.appinstaller` | Gunakan URL yang sama untuk setiap rilis. Cache memeriksa ulang berkas saat diminta. |
-| MSIX versi A | `https://fredit-pdf.vercel.app/releases/1.0.0.0/FreditPDF-x64.msix` | Pertahankan isi berkas setelah dipublikasikan. |
-| MSIX versi B | `https://fredit-pdf.vercel.app/releases/1.0.1.0/FreditPDF-x64.msix` | Tempatkan paket di jalur versi baru dan arahkan installer ke sana. |
+| Installer yang dibagikan | `https://freeditpdf-vercel.vercel.app/FreditPDF.appinstaller` | Gunakan URL yang sama untuk setiap rilis. Cache memeriksa ulang berkas saat diminta. |
+| MSIX versi A | `https://freeditpdf-vercel.vercel.app/releases/1.0.0.0/FreditPDF-x64.msix` | Pertahankan isi berkas setelah dipublikasikan. |
+| MSIX versi B | `https://freeditpdf-vercel.vercel.app/releases/1.0.1.0/FreditPDF-x64.msix` | Tempatkan paket di jalur versi baru dan arahkan installer ke sana. |
 
 - [x] Siapkan proyek Vercel statis untuk folder `deploy/vercel`. Konfigurasi memakai `public` sebagai Output Directory, MIME `application/appinstaller` dan `application/msix`, serta aturan cache yang sesuai dengan URL tetap dan URL berversi. [Konfigurasi proyek](../deploy/vercel/vercel.json) · [Konfigurasi Vercel](https://vercel.com/docs/project-configuration/vercel-json)
 - [x] Siapkan skrip persiapan rilis yang memakai generator App Installer. Skrip membaca identitas dari paket, mengecek tanda tangan produksi, menempatkan MSIX di folder versinya, dan memperbarui file installer setelah paket siap. [Skrip persiapan rilis](../packaging/msix/prepare-vercel-release.ps1) · [Generator installer](../packaging/msix/new-appinstaller.ps1)
-- [x] Atur pemeriksaan saat peluncuran dari menu Start dengan jeda minimum 24 jam. Windows dapat menampilkan notifikasi dan pengguna dapat membuka aplikasi saat pembaruan tersedia. Mode uji memakai interval 0 jam. [Pengaturan pembaruan](https://learn.microsoft.com/en-us/windows/msix/app-installer/update-settings)
-- [ ] Hubungkan repo ke Vercel, tentukan domain produksi tetap, dan siapkan paket MSIX bertanda tangan produksi. Deploy dan periksa MIME, akses publik, hash unduhan, dan respons `206 Partial Content` dari alamat MSIX. [Persyaratan hosting Microsoft](https://learn.microsoft.com/en-us/windows/msix/app-installer/installing-windows10-apps-web)
+- [x] Atur pemeriksaan saat peluncuran dengan interval 0 jam untuk rilis web dan uji. Windows dapat memasang pembaruan aplikasi desktop di latar belakang. [Pengaturan pembaruan](https://learn.microsoft.com/en-us/uwp/schemas/appinstallerschema/element-s4-onlaunch)
+- [x] Tetapkan domain produksi `https://freeditpdf-vercel.vercel.app`. Domain merespons dari Vercel. URL installer dan MSIX versi `1.0.0.0` masih menghasilkan HTTP `404` saat diperiksa.
+- [ ] Siapkan paket MSIX bertanda tangan produksi dan deploy berkas rilis dari repo. Periksa MIME, akses publik, hash unduhan, dan respons `206 Partial Content` dari alamat MSIX. [Persyaratan hosting Microsoft](https://learn.microsoft.com/en-us/windows/msix/app-installer/installing-windows10-apps-web)
 - [ ] Uji instalasi versi A dan pembaruan ke B melalui URL installer yang sama di Windows bersih. Catat versi terpasang sebelum dan sesudah. Bagikan tautan installer setelah alur ini berhasil.
 
 #### Hubungkan repo dan siapkan rilis
 
 1. Impor repo ke Vercel. Pilih **Root Directory** `deploy/vercel` dan **Framework Preset** **Other**. Gunakan domain produksi tetap milik proyek, dengan unduhan yang dapat diakses tanpa login. [Pengaturan build Vercel](https://vercel.com/docs/builds/configure-a-build) · [Deployment Protection](https://vercel.com/docs/deployment-protection)
-2. Dari root repo di Windows, isi `$paketProduksi` dengan jalur paket yang dihasilkan `build-msix.ps1`. Isi `$domainProduksi` dengan origin HTTPS proyek, seperti `https://fredit-pdf.vercel.app`.
+2. Dari root repo di Windows, isi `$paketProduksi` dengan jalur paket yang dihasilkan `build-msix.ps1`.
 
    ```powershell
+   $domainProduksi = 'https://freeditpdf-vercel.vercel.app'
    $rilis = .\packaging\msix\prepare-vercel-release.ps1 `
        -PackagePath $paketProduksi -BaseUri $domainProduksi
    $rilis | Format-List
