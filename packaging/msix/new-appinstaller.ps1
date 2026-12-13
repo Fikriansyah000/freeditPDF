@@ -32,7 +32,7 @@ if (-not $InstallerUri.AbsolutePath.EndsWith('/FreditPDF.appinstaller', [StringC
 
 $package = Get-Item -LiteralPath $PackagePath
 if ($package.PSIsContainer -or $package.Extension -ine '.msix') {
-    throw 'Select a Fredit PDF MSIX file.'
+    throw 'Select a Freedit PDF MSIX file.'
 }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [IO.Compression.ZipFile]::OpenRead($package.FullName)
@@ -77,6 +77,13 @@ if ($Test) {
     }
 } elseif ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) {
     throw 'The production MSIX must have a trusted signature and a timestamp.'
+} else {
+    $policyPath = Join-Path $PSScriptRoot '../../deploy/vercel/public/web-release.json'
+    $policy = Get-Content -Raw -Encoding UTF8 -LiteralPath $policyPath | ConvertFrom-Json
+    if ($policy.publisher -isnot [string] -or [string]::IsNullOrWhiteSpace($policy.publisher) -or
+        $publisher -cne $policy.publisher -or $publisher -in 'CN=Fredit PDF Uji', 'CN=Freedit PDF Web Validation') {
+        throw 'The production publisher must match the approved publisher in web-release.json.'
+    }
 }
 
 if (-not $OutputDirectory) { $OutputDirectory = $package.DirectoryName }

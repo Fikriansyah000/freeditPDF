@@ -54,6 +54,7 @@ if (-not $SdkBin) {
     $SdkBin = Join-Path $sdk.FullName 'x64'
 }
 $makeAppx = (Resolve-Path -LiteralPath (Join-Path $SdkBin 'MakeAppx.exe')).Path
+Write-Output "MSIX SDK: $SdkBin"
 $python = (Resolve-Path -LiteralPath (Join-Path $project '.venv/Scripts/python.exe')).Path
 
 if ($Store) {
@@ -116,9 +117,11 @@ try {
     )
 
     $desktop = Join-Path $output.FullName 'Fredit PDF'
+    & (Join-Path $PSScriptRoot 'check-payload.ps1') -Desktop $desktop
     $exe = Get-Item -LiteralPath (Join-Path $desktop 'Fredit PDF.exe')
-    if ($exe.VersionInfo.FileVersion -ne $versionText) {
-        throw 'The desktop build FileVersion differs from version.txt.'
+    if ($exe.VersionInfo.FileVersion -ne $versionText -or $exe.VersionInfo.ProductVersion -ne $versionText -or
+        $exe.VersionInfo.ProductName -cne 'Freedit PDF') {
+        throw 'Desktop product name or version does not match Freedit PDF and version.txt.'
     }
 
     $payload = Join-Path $stage 'payload'
@@ -134,6 +137,7 @@ try {
         $manifest.Package.Applications.Application.VisualElements.DisplayName = $storeIdentity.displayName
     } elseif (-not $requiresSigning) {
         $manifest.Package.Identity.Publisher = $UnsignedWebPublisher
+        $manifest.Package.Properties.PublisherDisplayName = $publisherName.Name
         $manifest.Package.Properties.DisplayName = 'Freedit PDF'
         $manifest.Package.Applications.Application.VisualElements.DisplayName = 'Freedit PDF'
     } else {
@@ -141,8 +145,8 @@ try {
         $manifest.Package.Properties.PublisherDisplayName = $certificate.GetNameInfo('SimpleName', $false)
         if ($Test) {
             $manifest.Package.Identity.Name = 'FreditPDF.Desktop.Test'
-            $manifest.Package.Properties.DisplayName = 'Fredit PDF (Uji)'
-            $manifest.Package.Applications.Application.VisualElements.DisplayName = 'Fredit PDF (Uji)'
+            $manifest.Package.Properties.DisplayName = 'Freedit PDF (Uji)'
+            $manifest.Package.Applications.Application.VisualElements.DisplayName = 'Freedit PDF (Uji)'
         }
     }
     $manifest.Save((Join-Path $payload 'AppxManifest.xml'))

@@ -6,3 +6,16 @@ dist/
 tmp/
 output/
 .vercel/
+.playwright-mcp/
+.DS_Store
+.env
+.env.*
+!.env.example
+*.pem
+*.pfx
+*.p12
+*.key
+*.cer
+*.log
+.coverage
+.pytest_cache/

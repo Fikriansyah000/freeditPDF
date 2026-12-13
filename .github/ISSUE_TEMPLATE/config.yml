@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Laporan keamanan privat
+    url: https://github.com/Fikriansyah000/freeditPDF/security/advisories/new
+    about: Kirimkan laporan keamanan tanpa membuka issue publik.

@@ -1,7 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files
+from runpy import run_path
 
 
 a = Analysis(
@@ -11,7 +11,7 @@ a = Analysis(
     datas=[
         ('assets/pdf_tools_logo.png', 'assets'), ('assets/fredit_icon.ico', 'assets'),
         (str(Path(SPECPATH) / 'LICENSE'), 'licenses/Freedit-PDF'),
-    ] + collect_data_files('customtkinter'),
+    ],
     hiddenimports=[],
     hookspath=[str(Path(SPECPATH) / "packaging" / "pyinstaller-hooks")],
     hooksconfig={},
@@ -32,7 +32,8 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,
+    version=run_path(str(Path(SPECPATH) / 'packaging/msix/version_info.py'))['version_info'],
     upx_exclude=[],
     runtime_tmpdir=None,
     console=False,

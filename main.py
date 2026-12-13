@@ -1,4 +1,4 @@
-"""Launch the local Fredit PDF workspace."""
+"""Launch the local Freedit PDF workspace."""
 import logging
 
 from ui.app_window import PDFSplitterApp

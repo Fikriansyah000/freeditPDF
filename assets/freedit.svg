@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Freedit PDF">
+  <path fill="#173B86" d="M4 18 Q4 12 10 12 H45 Q51 12 51 18 V56 Q51 62 45 62 H10 Q4 62 4 56 Z"/>
+  <path fill="#2563EB" d="M13 8 Q13 2 19 2 H42 L60 20 V48 Q60 54 54 54 H19 Q13 54 13 48 Z"/>
+  <path fill="#A5DFFF" d="M42 2 V15 Q42 20 47 20 H60 Z"/>
+  <path fill="#FFFFFF" d="M23 16 H38 V23 H30 V28 H46 L42 35 H30 V45 H23 Z"/>
+</svg>

@@ -26,7 +26,7 @@ jobs:
         run: |
           python -m venv .venv
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          .\.venv\Scripts\python.exe -m pip install --only-binary=:all: -r requirements-dev.txt
+          .\.venv\Scripts\python.exe -m pip install --require-hashes --only-binary=:all: -r requirements-dev.txt
       - name: Build and test unsigned candidate
         shell: powershell
         run: .\packaging\msix\build-msix.ps1 -UnsignedWebPublisher 'CN=Freedit PDF Web Validation'

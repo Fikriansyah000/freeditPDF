@@ -7,8 +7,8 @@
     IgnorableNamespaces="uap uap10 rescap">
     <Identity Name="FreditPDF.Desktop" Publisher="CN=Fredit PDF" Version="0.0.0.0" ProcessorArchitecture="x64" />
     <Properties>
-        <DisplayName>Fredit PDF</DisplayName>
-        <PublisherDisplayName>Fredit PDF</PublisherDisplayName>
+        <DisplayName>Freedit PDF</DisplayName>
+        <PublisherDisplayName>Freedit PDF</PublisherDisplayName>
         <Description>Olah dokumen PDF secara lokal.</Description>
         <Logo>PackageAssets\StoreLogo.png</Logo>
     </Properties>
@@ -21,7 +21,7 @@
     <Applications>
         <Application Id="FreditPDF" Executable="Fredit PDF.exe" uap10:RuntimeBehavior="packagedClassicApp" uap10:TrustLevel="mediumIL">
             <uap:VisualElements
-                DisplayName="Fredit PDF"
+                DisplayName="Freedit PDF"
                 Description="Olah dokumen PDF secara lokal."
                 BackgroundColor="transparent"
                 Square150x150Logo="PackageAssets\Square150x150Logo.png"

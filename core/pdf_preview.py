@@ -3,6 +3,14 @@ from contextlib import closing
 
 from pypdfium2 import PdfDocument
 
+from core.pdf_ops import open_pdf
+
+
+def open_preview(filepath):
+    """Validate a replacement before the caller closes a working preview."""
+    with open_pdf(filepath):
+        return PdfDocument(filepath)
+
 
 def render_page(document, index, max_width, max_height):
     with closing(document[index]) as page:

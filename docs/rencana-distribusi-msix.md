@@ -1,4 +1,6 @@
-# Rencana distribusi dan pembaruan Fredit PDF dengan MSIX + App Installer
+# Rencana distribusi dan pembaruan Freedit PDF dengan MSIX + App Installer
+
+> **Catatan pengembang.** Tabel peninjauan awal dan hasil Tahap A mencatat build sebelumnya. Untuk teknologi, nama publik, tes dan kendali unduhan terkini, lihat [panduan pengembangan](pengembangan.md).
 
 **13 Desember 2026 · Build internal `1.0.0.0` · Konfigurasi Vercel siap di proyek**
 
@@ -22,7 +24,7 @@ Pengguna hanya menerima tautan HTTPS resmi ke `FreditPDF.appinstaller`. Mereka m
 | Keputusan | Usulan awal | Kapan harus dipastikan |
 | --- | --- | --- |
 | Perangkat sasaran | Mulai dengan Windows 11 x64 yang masih didukung dan App Installer terkini. Inventarisasi versi Windows penerima lama. Jika Windows 10 diperlukan, pilih skema XML yang sesuai dan masukkan perangkat tersebut ke matriks uji. | Sebelum menetapkan versi minimum manifest. Skema App Installer 2021 memerlukan build 22000 atau lebih baru. [Referensi skema](https://learn.microsoft.com/en-us/uwp/schemas/appinstallerschema/app-installer-file) |
-| Identitas aplikasi | Nama tampilan `Fredit PDF`, usulan `Identity.Name` berupa `FreditPDF.Desktop`, `Application.Id` berupa `FreditPDF`, arsitektur `x64`. | Kunci identitas produksi sebelum distribusi pertama. Gunakan identitas dan URL terpisah untuk pengujian internal. |
+| Identitas aplikasi | Nama tampilan `Freedit PDF`, usulan `Identity.Name` berupa `FreditPDF.Desktop`, `Application.Id` berupa `FreditPDF`, arsitektur `x64`. | Kunci identitas produksi sebelum distribusi pertama. Gunakan identitas dan URL terpisah untuk pengujian internal. |
 | Penerbit dan sertifikat | Tetapkan pemilik rilis dan nama penerbit resmi. Untuk distribusi umum, gunakan sertifikat penandatanganan kode yang dipercaya perangkat sasaran. Jika penerbit terdaftar di Indonesia, prioritaskan pengecekan penyedia sertifikat yang menerima jenis identitas dan wilayah tersebut. | Sebelum uji produksi. Daftar wilayah Public Trust Azure Artifact Signing yang diperiksa belum mencakup Indonesia. [Opsi penandatanganan MSIX](https://learn.microsoft.com/en-us/windows/msix/package/signing-package-overview) |
 | Hosting | Gunakan domain produksi `https://freeditpdf-vercel.vercel.app` dengan URL installer tetap dan jalur terpisah per versi MSIX. | Verifikasi unduhan installer dan MSIX setelah rilis pertama terbit. |
 | Frekuensi | Periksa setiap kali pengguna membuka aplikasi. | Uji kebijakan ini dalam kelompok kecil sebelum rilis luas. |
@@ -110,7 +112,7 @@ Mode `-Test` menerima paket internal dan menulis ke `build/vercel-test/public` u
 
 1. Minta pengguna menyelesaikan pemrosesan PDF dan menutup EXE portabel.
 2. Bagikan tautan HTTPS tetap ke `FreditPDF.appinstaller`. Pengguna mengunduh berkas tersebut, membukanya, mencocokkan nama penerbit resmi, lalu memilih **Instal**. [Alur pemasangan Microsoft](https://learn.microsoft.com/en-us/windows/msix/app-installer/app-installer-file-overview)
-3. Pengguna membuka Fredit PDF dari menu Start, mencoba satu PDF, dan memastikan hasil dapat dibuka. Setelah berhasil, arahkan pengguna memperbarui pintasan lama agar mengarah ke aplikasi terpasang.
+3. Pengguna membuka Freedit PDF dari menu Start, mencoba satu PDF, dan memastikan hasil dapat dibuka. Setelah berhasil, arahkan pengguna memperbarui pintasan lama agar mengarah ke aplikasi terpasang.
 4. Jelaskan bahwa salinan EXE portabel lama tetap berdiri sendiri. Hanya instalasi yang terhubung ke App Installer yang mengikuti alur pembaruan ini. Dokumen sumber dan hasil milik pengguna tetap di folder pilihan mereka.
 
 ## 4. Uji penerimaan sebelum dibagikan

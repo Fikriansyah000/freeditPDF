@@ -5,9 +5,9 @@ if not exist ".venv\Scripts\python.exe" (
     py -3.13 -m venv .venv
     if errorlevel 1 goto failed
 )
-".venv\Scripts\python.exe" -m pip install -r requirements.txt
+".venv\Scripts\python.exe" -m pip install --require-hashes --only-binary=:all: -r requirements.txt
 if errorlevel 1 goto failed
-echo Selesai. Buka run.bat untuk menjalankan Fredit PDF.
+echo Selesai. Buka run.bat untuk menjalankan Freedit PDF.
 pause
 exit /b 0
 :failed

@@ -1,36 +1,46 @@
-const download = document.getElementById('download');
-const releaseStatus = document.getElementById('release-status');
-const installerNamespace = 'http://schemas.microsoft.com/appx/appinstaller/2021';
+'use strict';
 
-async function showReleaseIfAvailable() {
+// Visibility is an availability check. Windows verifies the downloaded package.
+async function showReleaseIfAvailable(download, status, request = fetch) {
+  download.hidden = true;
+  status.textContent = 'Installer web sedang disiapkan.';
   const installerUrl = new URL(download.href);
-  const response = await fetch(installerUrl, { cache: 'no-cache' });
-  if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== 'application/appinstaller') return;
+  const policy = await request(new URL('/web-release.json', installerUrl), { cache: 'no-store' });
+  if (!policy.ok) return;
+  const { enabled, publisher } = await policy.json();
+  if (enabled !== true || typeof publisher !== 'string' || !publisher.trim() ||
+      ['CN=Fredit PDF Uji', 'CN=Freedit PDF Web Validation'].includes(publisher)) return;
+  status.textContent = 'Installer belum dapat diakses. Coba lagi nanti.';
 
-  const installerDocument = new DOMParser().parseFromString(await response.text(), 'application/xml');
-  const installer = installerDocument.documentElement;
-  const mainPackage = installer.getElementsByTagNameNS(installerNamespace, 'MainPackage')[0];
+  const response = await request(installerUrl, { cache: 'no-cache', redirect: 'error' });
+  if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== 'application/appinstaller') return;
+  const xml = new DOMParser().parseFromString(await response.text(), 'application/xml');
+  const installer = xml.documentElement;
+  const namespace = 'http://schemas.microsoft.com/appx/appinstaller/2021';
+  const packages = installer.getElementsByTagNameNS(namespace, 'MainPackage');
+  const pkg = packages[0];
   const version = installer.getAttribute('Version');
   if (
-    installer.namespaceURI !== installerNamespace ||
-    installer.localName !== 'AppInstaller' ||
+    installer.namespaceURI !== namespace || installer.localName !== 'AppInstaller' ||
     installer.getAttribute('Uri') !== installerUrl.href ||
-    !/^\d{1,5}(?:\.\d{1,5}){3}$/.test(version ?? '') ||
-    mainPackage?.getAttribute('Name') !== 'FreditPDF.Desktop' ||
-    mainPackage.getAttribute('ProcessorArchitecture') !== 'x64' ||
-    mainPackage.getAttribute('Version') !== version
+    !/^[1-9]\d{0,4}(?:\.(?:0|[1-9]\d{0,4})){3}$/.test(version ?? '') ||
+    version.split('.').some(part => Number(part) > 65535) ||
+    packages.length !== 1 || pkg.parentNode !== installer ||
+    pkg.getAttribute('Name') !== 'FreditPDF.Desktop' || pkg.getAttribute('Publisher') !== publisher ||
+    pkg.getAttribute('ProcessorArchitecture') !== 'x64' || pkg.getAttribute('Version') !== version
   ) return;
 
-  const packageUrl = new URL(`/releases/${version}/FreditPDF-x64.msix`, installerUrl);
-  if (mainPackage.getAttribute('Uri') !== packageUrl.href) return;
-
-  const packageResponse = await fetch(packageUrl, { method: 'HEAD' });
-  if (!packageResponse.ok || packageResponse.headers.get('content-type')?.split(';')[0] !== 'application/msix') return;
-
-  releaseStatus.textContent = `Versi ${version}`;
+  const url = new URL(`/releases/${version}/FreditPDF-x64.msix`, installerUrl);
+  if (pkg.getAttribute('Uri') !== url.href) return;
+  const msix = await request(url, { method: 'HEAD', redirect: 'error' });
+  if (!msix.ok || msix.headers.get('content-type')?.split(';')[0] !== 'application/msix') return;
+  status.textContent = `Versi ${version} · ${publisher}`;
   download.hidden = false;
 }
 
-showReleaseIfAvailable().catch(() => {
-  // The page keeps the waiting status when the browser cannot reach the release files.
+const download = document.getElementById('download');
+const releaseStatus = document.getElementById('release-status');
+showReleaseIfAvailable(download, releaseStatus).catch(() => {
+  download.hidden = true;
+  releaseStatus.textContent = 'Status installer belum dapat diperiksa. Coba lagi nanti.';
 });

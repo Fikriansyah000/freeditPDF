@@ -1,0 +1,43 @@
+name: Windows CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Freedit Windows checks
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13.5'
+          architecture: x64
+      - name: Install verified dependencies
+        run: |
+          python -m venv .venv
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -m pip install --require-hashes --only-binary=:all: -r requirements-dev.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -m pip check
+      - name: PDF and desktop tests
+        env:
+          FREDIT_GUI_TESTS: '1'
+        run: .\.venv\Scripts\python.exe -m unittest discover -s tests -v
+      - name: Check installer staging with simulated signature results
+        run: .\tests\test_distribution.ps1
+      - name: Check download page in a headless browser
+        run: .\tests\test-website.ps1
