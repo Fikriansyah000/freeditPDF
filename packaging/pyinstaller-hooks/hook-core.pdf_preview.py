@@ -10,7 +10,7 @@ binaries = collect_dynamic_libs("pypdfium2_raw")
 datas = collect_data_files("pypdfium2", includes=["version.json"])
 datas += collect_data_files("pypdfium2_raw", includes=["version.json"])
 for package in ("pypdf", "pypdfium2", "Pillow", "customtkinter", "darkdetect", "packaging",
-                "cryptography", "cffi", "pycparser"):
+                "cryptography", "cffi", "pycparser", "pyinstaller"):
     metadata = distribution(package)
     for entry in metadata.files:
         if not entry.parts[0].endswith(".dist-info"):
@@ -21,3 +21,11 @@ for package in ("pypdf", "pypdfium2", "Pillow", "customtkinter", "darkdetect", "
 python_license = Path(sys.base_prefix) / "LICENSE.txt"
 if python_license.is_file():
     datas.append((str(python_license), "licenses/Python"))
+
+project = Path(__file__).resolve().parents[2]
+datas.append((str(project / "THIRD_PARTY_NOTICES.md"), "licenses"))
+# The Roboto fonts shipped by CustomTkinter reference Apache 2.0 in their name table.
+apache = distribution("packaging").locate_file(
+    next(item for item in distribution("packaging").files if item.name == "LICENSE.APACHE")
+)
+datas.append((str(apache), "licenses/Roboto"))

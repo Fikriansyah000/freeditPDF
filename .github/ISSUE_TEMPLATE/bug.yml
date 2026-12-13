@@ -1,0 +1,26 @@
+name: Laporan bug
+description: Laporkan masalah penggunaan dengan contoh sintetis.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: "Issue ini publik. Jangan lampirkan PDF asli, data pribadi, atau log mentah. [Laporkan masalah keamanan secara privat](https://github.com/Fikriansyah000/freeditPDF/security/advisories/new)."
+  - type: input
+    id: version
+    attributes:
+      label: Versi aplikasi atau commit dan versi Windows
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Langkah untuk mengulangi masalah
+      placeholder: "Contoh dengan dokumen buatan berisi 5 halaman, mode Pisah dan pilihan 1-3, 5."
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Hasil yang diharapkan dan yang terjadi
+    validations:
+      required: true

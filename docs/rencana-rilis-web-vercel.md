@@ -24,6 +24,8 @@ Alamat `.appinstaller` tetap sama. Setiap paket mendapat direktori versi sendiri
 
 ## Menyiapkan file produksi
 
+Sebelum persiapan pertama, isi `publisher` dalam [konfigurasi web](../deploy/vercel/public/web-release.json) sesuai *Subject* penerbit produksi yang disetujui. Pertahankan `enabled` bernilai `false` sampai uji lengkap dan persetujuan publikasi. Lihat [kontrol unduhan](pengembangan.md#distribusi-web).
+
 Jalankan dari root repo setelah paket produksi selesai ditandatangani.
 
 ```powershell
@@ -45,7 +47,7 @@ Pemilik proyek memilih menyiapkan Freedit PDF sebagai proyek *open source*. Kode
 
 Keluaran `unsigned-web` adalah masukan untuk penandatangan. Halaman unduh publik digunakan untuk rilis bertanda tangan.
 
-## Hasil verifikasi 13 Desember 2026
+## Riwayat verifikasi awal sebelum migrasi dan penambahan kontrol unduhan
 
 - [Halaman Vercel](https://freeditpdf-vercel.vercel.app/) mengembalikan `200 OK` dan menampilkan status **Installer web sedang disiapkan**. Alamat `.appinstaller` dan MSIX produksi mengembalikan `404` sampai kedua file dirilis.
 - Simulasi di browser memverifikasi tombol unduh, transisi versi `1.0.0.0` ke `1.0.1.0`, penanganan paket yang belum tersedia, dan penolakan identitas paket uji oleh halaman publik.

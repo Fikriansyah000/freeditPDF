@@ -20,6 +20,7 @@ class DesktopIntegrationTest(unittest.TestCase):
             app = PDFSplitterApp()
             try:
                 app.update()
+                self.assertEqual(app.title(), "Freedit PDF")
                 self.assertEqual(app.filename.get(), "halaman_terpilih")
                 self.assertEqual(app.heading.cget("text"), "Pisah PDF")
                 self.assertEqual(app.run_button.cget("state"), "disabled")
@@ -32,6 +33,10 @@ class DesktopIntegrationTest(unittest.TestCase):
                 app.split_entries["custom"].insert(0, "3, 1")
                 self.assertIn("2 halaman", app.split_summaries["custom"].cget("text"))
                 app.run_operation()
+                with patch("ui.app_window.messagebox.showinfo") as notice:
+                    app.close_app()
+                    notice.assert_called_once()
+                    self.assertTrue(app.winfo_exists())
                 self.wait_for_job(app)
                 self.assertEqual(texts(folder / "halaman_terpilih.pdf"), ["Page C", "Page A"])
 

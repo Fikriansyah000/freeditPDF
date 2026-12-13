@@ -1,0 +1,17 @@
+name: Usulan fitur
+description: Jelaskan kebutuhan dan hasil yang diharapkan.
+title: "[Usulan] "
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: Masalah apa yang ingin Anda selesaikan?
+      description: Gunakan contoh buatan tanpa informasi pribadi.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Bagaimana Anda ingin menggunakan fitur tersebut?
+    validations:
+      required: true

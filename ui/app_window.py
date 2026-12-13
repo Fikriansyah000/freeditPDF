@@ -1,4 +1,4 @@
-"""Fredit PDF desktop workspace. Tk widgets are only touched on the UI thread."""
+"""Freedit PDF desktop workspace. Tk widgets are only touched on the UI thread."""
 from pathlib import Path
 import logging
 import os
@@ -10,14 +10,13 @@ from tkinter import StringVar, filedialog, messagebox
 
 import customtkinter as ctk
 from PIL import Image
-from pypdfium2 import PdfDocument
 
+from core.pdf_job import run_pdf_job
 from core.pdf_ops import (
-    COMPRESSION_LEVELS, do_compress_pdf, do_merge_pdfs, do_split_all, do_split_custom,
-    do_split_grouped, open_pdf, output_path, parse_chunk_size, parse_page_ranges,
+    COMPRESSION_LEVELS, open_pdf, output_path, parse_chunk_size, parse_page_ranges,
     parse_pages, validate_name,
 )
-from core.pdf_preview import render_page
+from core.pdf_preview import open_preview, render_page
 from core.utils import format_file_size, resource_path, truncate_path
 from ui.dnd_canvas import DNDCanvasManager
 
@@ -45,7 +44,7 @@ BATCH_SPLIT_MODES = ("all", "ranges", "chunks")
 class PDFSplitterApp(ctk.CTk):
     def __init__(self):
         super().__init__()
-        self.title("Fredit PDF")
+        self.title("Freedit PDF")
         self.geometry("1220x820")
         self.minsize(1080, 720)
         self.configure(fg_color=BG)
@@ -77,7 +76,7 @@ class PDFSplitterApp(ctk.CTk):
         self._build_ui()
         self.protocol("WM_DELETE_WINDOW", self.close_app)
         self.bind("<Control-o>", lambda event: self.choose_source() if not self.busy else None)
-        self.after(80, self._drain_events)
+        self.poll_after = self.after(80, self._drain_events)
         self.switch_mode("custom")
 
     def label(self, parent, text, **kwargs):
@@ -111,7 +110,7 @@ class PDFSplitterApp(ctk.CTk):
             self.label(brand, "", image=self.logo).pack(side="left", padx=(0, 8))
         except OSError:
             pass
-        self.label(brand, "Fredit PDF", font=self.font_title).pack(side="left")
+        self.label(brand, "Freedit PDF", font=self.font_title).pack(side="left")
         self.label(sidebar, "Ruang kerja dokumen Anda", font=self.font_small, text_color=MUTED).grid(row=1, column=0, padx=18, pady=(0, 28), sticky="w")
         self.nav = {}
         sections = (("split", "Pisah PDF"), ("merge", MODES["merge"][0]), ("compress", MODES["compress"][0]))
@@ -506,10 +505,7 @@ class PDFSplitterApp(ctk.CTk):
             self.show_error(exc)
 
     def load_preview(self, filepath):
-        # Validate before replacing the previous, still-usable preview.
-        with open_pdf(filepath):
-            pass
-        document = PdfDocument(filepath)
+        document = open_preview(filepath)
         if self.doc:
             self.doc.close()
         self.doc = document
@@ -603,34 +599,11 @@ class PDFSplitterApp(ctk.CTk):
         self.progress.set(0)
         self.status.configure(text="Sedang memproses PDF. Mohon tunggu...", text_color=MUTED)
 
-        def worker():
-            def progress(value):
-                self.events.put(("progress", value))
-            try:
-                if mode == "custom":
-                    result = do_split_custom(source, value, filename, folder, progress_callback=progress)
-                    message = "Halaman terpilih berhasil disimpan."
-                elif mode == "all":
-                    result, total = do_split_all(source, filename, folder, names=names, progress_callback=progress)
-                    message = f"{total} file PDF berhasil disimpan dalam folder baru."
-                elif mode in ("ranges", "chunks"):
-                    options = {"ranges": value} if mode == "ranges" else {"pages_per_file": value}
-                    result, total = do_split_grouped(source, filename, folder, progress_callback=progress, **options)
-                    message = f"{total} file PDF berhasil disimpan dalam folder baru."
-                elif mode == "merge":
-                    result = do_merge_pdfs(sequence, filename, folder, progress_callback=progress)
-                    message = f"{len(sequence)} halaman berhasil digabungkan."
-                else:
-                    original, size, reduction, result = do_compress_pdf(source, filename, folder, level, dpi, progress)
-                    message = f"{format_file_size(original)} menjadi {format_file_size(size)}. "
-                    message += f"Berkurang {reduction:.1f}%." if reduction > 0 else "PDF sudah optimal; ukuran dipertahankan."
-                self.events.put(("done", (result, message)))
-            except Exception as exc:
-                logging.getLogger(__name__).exception("Proses PDF gagal")
-                self.events.put(("error", str(exc)))
-
+        job = dict(mode=mode, source=source, value=value, filename=filename, folder=folder,
+                   names=names, sequence=sequence, level=level, dpi=dpi)
         # Non-daemon: closing Windows during processing must not truncate results.
-        threading.Thread(target=worker, name="fredit-pdf-worker", daemon=False).start()
+        threading.Thread(target=run_pdf_job, args=(self.events,), kwargs=job,
+                         name="freedit-pdf-worker", daemon=False).start()
 
     def _set_busy(self, busy):
         state = "disabled" if busy else "normal"
@@ -668,7 +641,7 @@ class PDFSplitterApp(ctk.CTk):
             pass
         if progress is not None:
             self.progress.set(progress)
-        self.after(80, self._drain_events)
+        self.poll_after = self.after(80, self._drain_events)
 
     def show_error(self, error):
         self.status.configure(text=str(error), text_color=("#b91c1c", "#fca5a5"))
@@ -697,4 +670,5 @@ class PDFSplitterApp(ctk.CTk):
             self.after_cancel(self.preview_after)
         if self.doc:
             self.doc.close()
+        self.after_cancel(self.poll_after)
         self.destroy()

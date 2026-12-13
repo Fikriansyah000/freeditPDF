@@ -1,0 +1,70 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Freedit PDF download checks</title>
+<a hidden id="download" href="https://example.invalid/FreditPDF.appinstaller">Download</a>
+<p id="release-status"></p>
+<pre id="result">Pending</pre>
+<script>
+  // Block real downloads during the script's initial page-load check.
+  window.fetch = async () => new Response('{"enabled":false}');
+</script>
+<script src="../deploy/vercel/public/download.js"></script>
+<script>
+async function verify() {
+  const origin = 'https://example.invalid';
+  const name = 'FreditPDF.Desktop';
+  const publisher = 'CN=Example';
+  const cases = [
+    ['unpublished', { enabled: false }],
+    ['no publisher', { approved: '' }],
+    ['test identity', { name: name + '.Test' }],
+    ['wrong publisher', { publisher: 'CN=Other' }],
+    ['different version', { version: '2.0.0.0' }],
+    ['invalid version', { release: '1.65536.0.0' }],
+    ['bad installer MIME', { xmlType: 'text/html' }],
+    ['missing installer', { installerStatus: 404 }],
+    ['missing MSIX', { packageStatus: 404 }],
+    ['bad package MIME', { packageType: 'text/html' }],
+    ['broken XML', { broken: true }],
+    ['different host', { host: 'https://other.invalid' }],
+    ['valid', {}, true],
+    ['upgrade', { release: '1.0.1.0' }, true],
+    ['withdrawn', { enabled: false }]
+  ];
+  for (const [label, input, visible = false] of cases) {
+    const version = input.release ?? '1.0.0.0';
+    const file = '/releases/' + version + '/FreditPDF-x64.msix';
+    const xml = `<AppInstaller xmlns="http://schemas.microsoft.com/appx/appinstaller/2021"
+        Version="${version}" Uri="${origin}/FreditPDF.appinstaller">
+        <MainPackage Name="${input.name ?? name}" Publisher="${input.publisher ?? publisher}"
+        Version="${input.version ?? version}" ProcessorArchitecture="x64" Uri="${input.host ?? origin}${file}"/>
+      </AppInstaller>`;
+    let checked = false;
+    async function request(url, options) {
+      if (url.origin !== origin) throw new Error('Unexpected origin');
+      if (url.pathname === '/web-release.json') {
+        return Response.json({ publisher: input.approved ?? publisher, enabled: input.enabled ?? true });
+      }
+      if (url.pathname === '/FreditPDF.appinstaller') {
+        return new Response(input.broken ? '<bad>' : xml, {
+          status: input.installerStatus ?? 200,
+          headers: { 'Content-Type': input.xmlType ?? 'application/appinstaller; charset=utf-8' }
+        });
+      }
+      if (url.pathname !== file || options.method !== 'HEAD') throw new Error('Unexpected request');
+      checked = true;
+      return new Response(null, {
+        status: input.packageStatus ?? 200,
+        headers: { 'Content-Type': input.packageType ?? 'application/msix' }
+      });
+    }
+    await showReleaseIfAvailable(download, releaseStatus, request);
+    if (download.hidden === visible || (visible && (!checked || !releaseStatus.textContent.includes(version)))) {
+      throw new Error(label);
+    }
+  }
+  return 'PASS ' + cases.length;
+}
+const result = document.getElementById('result');
+verify().then(value => result.textContent = value).catch(error => result.textContent = 'FAIL ' + error);
+</script>

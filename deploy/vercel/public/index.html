@@ -3,66 +3,81 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#faf8f4">
-  <meta name="description" content="Pisah, gabung, dan kompres PDF secara lokal di Windows 11 dengan Freedit PDF.">
+  <meta name="theme-color" content="#f7faff">
+  <meta name="description" content="Pisah, gabung, dan kompres PDF di komputer Anda. Freedit PDF adalah aplikasi sumber terbuka untuk Windows 11 x64.">
+  <meta property="og:title" content="Freedit PDF untuk Windows">
+  <meta property="og:description" content="Pisah, gabung, dan kompres PDF secara lokal tanpa mengunggah dokumen.">
+  <meta property="og:image" content="https://freeditpdf-vercel.vercel.app/preview.png">
+  <meta property="og:image:alt" content="Freedit PDF untuk Windows 11 x64">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
   <title>Freedit PDF — Unduh untuk Windows</title>
+  <link rel="icon" href="/freedit.png" type="image/png">
   <link rel="stylesheet" href="/styles.css">
   <script src="/download.js" defer></script>
 </head>
 <body>
-  <header class="site-header wrap">
-    <a class="brand" href="/" aria-label="Freedit PDF, beranda">
-      <span class="brand-mark" aria-hidden="true"></span>
-      <span>Freedit PDF</span>
-    </a>
-    <a class="header-link" href="#cara-pasang">Cara pasang</a>
+  <header class="wrap">
+    <a class="brand" href="/"><img src="/freedit.png" width="36" height="36" alt="">Freedit PDF</a>
+    <nav aria-label="Utama">
+      <a href="#cara-pasang">Cara pasang</a>
+      <a href="https://github.com/Fikriansyah000/freeditPDF">GitHub ↗</a>
+    </nav>
   </header>
-
-  <main class="wrap">
-    <section class="hero" aria-labelledby="judul">
-      <div class="hero-copy">
-        <p class="platform">Untuk Windows 11 x64</p>
+  <main>
+    <section class="hero wrap" aria-labelledby="judul">
+      <div>
+        <p class="platform">Windows 11 x64</p>
         <h1 id="judul">Kelola PDF di komputer Anda.</h1>
-        <p class="intro">Pisah, gabung, dan kompres PDF. Dokumen diproses langsung di komputer Anda dan bisa dikerjakan secara offline.</p>
+        <p class="intro">Pisahkan halaman, gabungkan dokumen, dan perkecil ukuran PDF. Semua bisa dikerjakan tanpa mengunggah file atau membuat akun.</p>
         <div class="release">
           <a id="download" class="download" href="/FreditPDF.appinstaller" download hidden>Unduh installer</a>
-          <p id="release-status" class="release-status" role="status">Installer web sedang disiapkan.</p>
+          <p id="release-status" role="status">Installer web sedang disiapkan.</p>
+          <noscript>Aktifkan JavaScript untuk memeriksa ketersediaan installer.</noscript>
         </div>
       </div>
-      <div class="hero-art" aria-hidden="true">
-        <div class="sheet sheet-back"></div>
-        <div class="sheet sheet-middle"></div>
-        <div class="sheet sheet-front">
-          <span class="file-type">PDF</span>
-          <span class="document-lines"></span>
-          <span class="sheet-stamp"></span>
-        </div>
-      </div>
+      <a class="demo" href="/pisah.png" aria-label="Perbesar contoh Pisah PDF">
+        <img src="/pisah.png" width="1300" height="960" alt="Empat dari lima halaman dipilih di Freedit PDF">
+      </a>
     </section>
-
-    <section class="features" aria-label="Fitur Freedit PDF">
+    <section class="features wrap" aria-label="Contoh penggunaan">
       <article>
         <h2>Pisah PDF</h2>
-        <p>Ambil halaman tertentu atau pisahkan dokumen per halaman, per rentang, dan per jumlah halaman.</p>
+        <p>Ambil halaman pilihan, pisah per halaman, per rentang, atau setiap beberapa halaman.</p>
+        <a href="/pisah.png">Lihat pilihan halaman ↗</a>
       </article>
       <article>
         <h2>Gabung PDF</h2>
-        <p>Atur urutan dokumen dan gabungkan halaman yang Anda pilih dalam satu file.</p>
+        <p>Pilih halaman dari beberapa dokumen. Seret pratinjau untuk menyusun urutan sebelum menyimpan.</p>
+        <a href="/gabung.png">Lihat susunan dokumen ↗</a>
       </article>
       <article>
         <h2>Kompres PDF</h2>
-        <p>Perkecil ukuran PDF dengan memilih kualitas gambar dan resolusi yang sesuai.</p>
+        <p>Atur kualitas dan resolusi gambar. Besarnya penghematan bergantung pada isi dokumen.</p>
+        <a href="/kompres.png">Lihat contoh kompresi ↗</a>
       </article>
     </section>
-
-    <section class="instructions" id="cara-pasang" aria-labelledby="judul-pemasangan">
+    <section class="instructions wrap" id="cara-pasang" aria-labelledby="judul-pemasangan">
       <h2 id="judul-pemasangan">Cara pasang</h2>
-      <ol>
-        <li>Unduh <code>FreditPDF.appinstaller</code> dari halaman ini saat installer tersedia.</li>
-        <li>Buka file unduhan, lalu pilih <strong>Instal</strong> di Windows App Installer.</li>
-        <li>Buka Freedit PDF dari menu Start. Windows memeriksa pembaruan saat aplikasi dibuka.</li>
-      </ol>
+      <div>
+        <ol>
+          <li>Saat unduhan tersedia, buka <code>FreditPDF.appinstaller</code> dari halaman ini.</li>
+          <li>Cocokkan nama aplikasi dan penerbit dengan informasi rilis. Pilih <strong>Instal</strong> hanya jika keduanya sesuai dan Windows memercayai paket.</li>
+          <li>Buka Freedit PDF dari menu Start. Windows memeriksa pembaruan web saat aplikasi dibuka. Mengolah PDF tetap bisa dilakukan secara offline.</li>
+        </ol>
+        <p>Untuk menghapus aplikasi, buka <strong>Pengaturan → Aplikasi → Aplikasi terinstal</strong>, pilih Freedit PDF, lalu pilih <strong>Hapus instalan</strong>.</p>
+        <a href="https://github.com/Fikriansyah000/freeditPDF/blob/main/docs/panduan-pengguna.md">Panduan Windows dan perbedaan jalur pembaruan ↗</a>
+      </div>
     </section>
   </main>
+  <footer class="wrap">
+    <span>Freedit PDF</span>
+    <nav aria-label="Dukungan dan kebijakan">
+      <a href="https://github.com/Fikriansyah000/freeditPDF/blob/main/PRIVACY.md">Privasi</a>
+      <a href="https://github.com/Fikriansyah000/freeditPDF/blob/main/SECURITY.md">Keamanan</a>
+      <a href="https://github.com/Fikriansyah000/freeditPDF/blob/main/docs/code-signing.md" lang="en">Code signing policy</a>
+      <a href="https://github.com/Fikriansyah000/freeditPDF/issues/new/choose">Laporkan masalah</a>
+    </nav>
+  </footer>
 </body>
 </html>
