@@ -1,0 +1,40 @@
+name: Build web MSIX candidate
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/build-web-msix.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13.5'
+          architecture: x64
+      - name: Install build dependencies
+        shell: powershell
+        run: |
+          python -m venv .venv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -m pip install --only-binary=:all: -r requirements-dev.txt
+      - name: Build and test unsigned candidate
+        shell: powershell
+        run: .\packaging\msix\build-msix.ps1 -UnsignedWebPublisher 'CN=Freedit PDF Web Validation'
+      - name: Upload unsigned candidate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: freedit-pdf-unsigned-web-msix
+          path: |
+            dist/msix/unsigned-web/*/*.msix
+            dist/msix/unsigned-web/*/*.sha256
+          if-no-files-found: error

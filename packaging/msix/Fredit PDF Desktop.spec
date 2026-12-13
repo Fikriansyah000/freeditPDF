@@ -31,9 +31,11 @@ version_info = VSVersionInfo(
 analysis = Analysis(
     [str(project / "main.py")],
     pathex=[str(project)],
+    hookspath=[str(packaging.parent / "pyinstaller-hooks")],
     datas=[
         (str(assets / "pdf_tools_logo.png"), "assets"),
         (str(assets / "fredit_icon.ico"), "assets"),
+        (str(project / "LICENSE"), "licenses/Freedit-PDF"),
     ] + collect_data_files("customtkinter"),
 )
 pyz = PYZ(analysis.pure)

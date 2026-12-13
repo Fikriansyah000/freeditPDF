@@ -9,14 +9,15 @@ import threading
 from tkinter import StringVar, filedialog, messagebox
 
 import customtkinter as ctk
-import fitz
 from PIL import Image
+from pypdfium2 import PdfDocument
 
 from core.pdf_ops import (
     COMPRESSION_LEVELS, do_compress_pdf, do_merge_pdfs, do_split_all, do_split_custom,
     do_split_grouped, open_pdf, output_path, parse_chunk_size, parse_page_ranges,
     parse_pages, validate_name,
 )
+from core.pdf_preview import render_page
 from core.utils import format_file_size, resource_path, truncate_path
 from ui.dnd_canvas import DNDCanvasManager
 
@@ -340,7 +341,7 @@ class PDFSplitterApp(ctk.CTk):
     def set_source(self, filepath):
         try:
             with open_pdf(filepath) as doc:
-                total = len(doc)
+                total = len(doc.pages)
             self.load_preview(filepath)
             self.pdf_filepath = str(filepath)
             self.source_pages = total
@@ -415,7 +416,7 @@ class PDFSplitterApp(ctk.CTk):
     def add_merge_file(self, filepath):
         try:
             with open_pdf(filepath) as doc:
-                total = len(doc)
+                total = len(doc.pages)
             key = max((item["file_idx"] for item in self.merge_files), default=0) + 1
             card = ctk.CTkFrame(self.merge_list, fg_color=("#f1f5f9", "#243247"), corner_radius=8)
             card.pack(fill="x", pady=5)
@@ -460,7 +461,7 @@ class PDFSplitterApp(ctk.CTk):
         for item in self.merge_files:
             value = item["entry"].get().strip()
             with open_pdf(item["filepath"]) as doc:
-                total = len(doc)
+                total = len(doc.pages)
             try:
                 indices = parse_pages(value, total) if value else range(total)
             except ValueError as exc:
@@ -508,7 +509,7 @@ class PDFSplitterApp(ctk.CTk):
         # Validate before replacing the previous, still-usable preview.
         with open_pdf(filepath):
             pass
-        document = fitz.open(filepath)
+        document = PdfDocument(filepath)
         if self.doc:
             self.doc.close()
         self.doc = document
@@ -542,13 +543,10 @@ class PDFSplitterApp(ctk.CTk):
         if not self.doc or not self.preview_image.winfo_ismapped():
             return
         try:
-            page = self.doc[self.current_page]
             width = max(180, self.preview_area.winfo_width() - 30)
             height = max(180, self.preview_area.winfo_height() - 30)
-            scale = min(width / page.rect.width, height / page.rect.height, 2)
-            pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), colorspace=fitz.csRGB, alpha=False)
-            image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-            self.preview_photo = ctk.CTkImage(light_image=image, dark_image=image, size=(pix.width, pix.height))
+            image = render_page(self.doc, self.current_page, width, height)
+            self.preview_photo = ctk.CTkImage(light_image=image, dark_image=image, size=image.size)
             self.preview_image.configure(image=self.preview_photo, text="")
             self.page_label.configure(text=f"{self.current_page + 1} / {len(self.doc)}")
             self._update_ready()

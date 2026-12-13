@@ -9,8 +9,11 @@ import re
 import shutil
 import tempfile
 
-import fitz
 from PIL import Image
+from pypdf import PdfReader, PdfWriter
+from pypdf.errors import PyPdfError
+
+from core.pdf_images import image_placements
 
 COMPRESSION_LEVELS = {
     "Rendah (Kualitas Tinggi)": 85,
@@ -99,22 +102,24 @@ def output_path(filename, output_dir, sources=()):
 
 @contextmanager
 def open_pdf(filepath):
-    doc = None
     try:
-        try:
-            doc = fitz.open(filepath)
-        except (RuntimeError, OSError) as exc:
-            raise ValueError("PDF tidak dapat dibaca. Pastikan file tersedia dan tidak rusak.") from exc
-        if not doc.is_pdf:
+        stream = Path(filepath).open("rb")
+    except OSError as exc:
+        raise ValueError("PDF tidak dapat dibaca. Pastikan file tersedia dan tidak rusak.") from exc
+    with stream:
+        if b"%PDF-" not in stream.read(1024):
             raise ValueError("File yang dipilih bukan dokumen PDF.")
-        if doc.needs_pass:
-            raise ValueError("PDF dilindungi kata sandi. Buka kuncinya terlebih dahulu, lalu pilih kembali.")
-        if not len(doc):
+        stream.seek(0)
+        try:
+            doc = PdfReader(stream)
+            if doc.is_encrypted and not doc.decrypt(""):
+                raise ValueError("PDF dilindungi kata sandi. Buka kuncinya terlebih dahulu, lalu pilih kembali.")
+            page_count = len(doc.pages)
+        except (PyPdfError, OSError) as exc:
+            raise ValueError("PDF tidak dapat dibaca. Pastikan file tersedia dan tidak rusak.") from exc
+        if not page_count:
             raise ValueError("PDF tidak memiliki halaman.")
         yield doc
-    finally:
-        if doc is not None:
-            doc.close()
 
 
 @contextmanager
@@ -134,14 +139,15 @@ def _staged_output(target):
 
 def do_split_custom(pdf_filepath, pages_str, filename, output_dir, progress_callback=None):
     target = output_path(filename, output_dir, [pdf_filepath])
-    with open_pdf(pdf_filepath) as source, fitz.open() as result:
-        indices = parse_pages(pages_str, len(source))
+    with open_pdf(pdf_filepath) as source:
+        result = PdfWriter()
+        indices = parse_pages(pages_str, len(source.pages))
         for i, index in enumerate(indices):
-            result.insert_pdf(source, from_page=index, to_page=index)
+            result.add_page(source.pages[index])
             if progress_callback:
                 progress_callback((i + 1) / len(indices))
         with _staged_output(target) as temporary:
-            result.save(temporary, garbage=4, deflate=True)
+            result.write(temporary)
     return str(target)
 
 
@@ -156,9 +162,10 @@ def _write_split_groups(source, target, groups, filenames, progress_callback):
     staging = Path(tempfile.mkdtemp(prefix=".fredit-", dir=target.parent))
     try:
         for i, (group, name) in enumerate(zip(groups, filenames), start=1):
-            with fitz.open() as result:
-                result.insert_pdf(source, from_page=group.start, to_page=group.stop - 1)
-                result.save(staging / name, garbage=4, deflate=True)
+            result = PdfWriter()
+            for index in group:
+                result.add_page(source.pages[index])
+            result.write(staging / name)
             if progress_callback:
                 progress_callback(i / len(filenames))
         if os.path.lexists(target):
@@ -173,7 +180,7 @@ def _write_split_groups(source, target, groups, filenames, progress_callback):
 def do_split_all(pdf_filepath, folder_name, output_dir, names=None, progress_callback=None):
     target = _new_split_folder(folder_name, output_dir)
     with open_pdf(pdf_filepath) as source:
-        total = len(source)
+        total = len(source.pages)
         if names is not None:
             if len(names) != total:
                 raise ValueError(f"Jumlah nama ({len(names)}) harus sama dengan jumlah halaman ({total}).")
@@ -193,7 +200,7 @@ def do_split_grouped(pdf_filepath, folder_name, output_dir, *, ranges=None, page
         raise ValueError("Pilih pemisahan per rentang atau per jumlah halaman.")
     target = _new_split_folder(folder_name, output_dir)
     with open_pdf(pdf_filepath) as source:
-        total = len(source)
+        total = len(source.pages)
         if ranges is not None:
             groups = parse_page_ranges(ranges, total)
         else:
@@ -218,24 +225,44 @@ def do_merge_pdfs(merge_sequence, filename, output_dir, merge1_filepath=None, me
             key = str(Path(source).resolve())
             if key not in documents:
                 documents[key] = stack.enter_context(open_pdf(source))
-        result = stack.enter_context(fitz.open())
+        result = PdfWriter()
         for i, (item, source) in enumerate(zip(merge_sequence, sources)):
             doc = documents[str(Path(source).resolve())]
             index = item.get("page_idx")
-            if not isinstance(index, int) or not 0 <= index < len(doc):
+            if not isinstance(index, int) or not 0 <= index < len(doc.pages):
                 raise ValueError(f"Pilihan halaman pada '{Path(source).name}' tidak valid.")
-            result.insert_pdf(doc, from_page=index, to_page=index)
+            result.add_page(doc.pages[index])
             if progress_callback:
                 progress_callback((i + 1) / len(merge_sequence))
         with _staged_output(target) as temporary:
-            result.save(temporary, garbage=4, deflate=True)
+            result.write(temporary)
     return str(target)
 
 
 def get_compress_info(filepath):
     with open_pdf(filepath) as doc:
-        images = {image[0] for page in doc for image in page.get_images(full=True)}
-        return Path(filepath).stat().st_size, len(doc), len(images)
+        images = {reference for page in doc.pages for _, reference, _, _ in image_placements(page)}
+        return Path(filepath).stat().st_size, len(doc.pages), len(images)
+
+
+def _compress_image(page, key, reference, width, height, quality, dpi):
+    stream = reference.get_object()
+    # Leave alpha, masks and custom decoding intact.
+    if any(name in stream for name in ("/SMask", "/Mask", "/ImageMask", "/Decode")) or stream.get("/SMaskInData", 0):
+        return
+    color_space = stream.get("/ColorSpace")
+    if color_space is None or color_space.get_object() not in ("/DeviceGray", "/DeviceRGB"):
+        return
+    image_file = page.images[key]
+    image = image_file.image
+    if image is None or image.mode not in ("RGB", "L") or "transparency" in image.info or min(image.size) < 100:
+        return
+    scale = min(1.0, max(width * dpi / 72 / image.width, height * dpi / 72 / image.height))
+    size = (max(1, math.ceil(image.width * scale)), max(1, math.ceil(image.height * scale)))
+    with image.resize(size, Image.Resampling.LANCZOS) as resized, io.BytesIO() as buffer:
+        resized.save(buffer, format="JPEG", quality=quality, optimize=True)
+        if image_file.data and buffer.tell() < len(image_file.data):
+            image_file.replace(resized, quality=quality, optimize=True)
 
 
 def do_compress_pdf(compress_filepath, filename, output_dir, level, target_dpi, progress_callback=None):
@@ -246,46 +273,32 @@ def do_compress_pdf(compress_filepath, filename, output_dir, level, target_dpi, 
     target = output_path(filename, output_dir, [compress_filepath])
     original_size = Path(compress_filepath).stat().st_size
     with open_pdf(compress_filepath) as doc:
-        # Collect all occurrences: replacing one xref affects every page.
+        writer = PdfWriter(clone_from=doc)
+        # Use the largest placement of a shared image across the document.
         images = {}
-        for page_number, page in enumerate(doc):
-            for info in page.get_images(full=True):
-                xref, mask = info[:2]
-                item = images.setdefault(xref, {"page": page_number, "mask": mask, "width": 0, "height": 0})
-                for rect in page.get_image_rects(xref):
-                    if not rect.is_empty and not rect.is_infinite:
-                        item["width"] = max(item["width"], rect.width)
-                        item["height"] = max(item["height"], rect.height)
-            if progress_callback:
-                progress_callback(0.3 * (page_number + 1) / len(doc))
-        for position, (xref, item) in enumerate(images.items()):
+        for page_number, page in enumerate(writer.pages):
             try:
-                is_mask = doc.xref_get_key(xref, "ImageMask")[1] == "true"
-                has_mask = doc.xref_get_key(xref, "Mask")[0] != "null"
-                if not item["mask"] and not is_mask and not has_mask and item["width"] and item["height"]:
-                    pix = fitz.Pixmap(doc, xref)
-                    if pix.colorspace and not pix.alpha and min(pix.width, pix.height) >= 100:
-                        if pix.colorspace.n != 3:
-                            pix = fitz.Pixmap(fitz.csRGB, pix)
-                        with Image.frombytes("RGB", (pix.width, pix.height), pix.samples) as image:
-                            # PDF uses 72 points per inch; never enlarge an image.
-                            scale = min(1.0, max(item["width"] * target_dpi / 72 / image.width,
-                                                 item["height"] * target_dpi / 72 / image.height))
-                            if scale < 1:
-                                resized = image.resize((max(1, math.ceil(image.width * scale)), max(1, math.ceil(image.height * scale))), Image.Resampling.LANCZOS)
-                            else:
-                                resized = image.copy()
-                            with resized, io.BytesIO() as buffer:
-                                resized.save(buffer, format="JPEG", quality=COMPRESSION_LEVELS[level], optimize=True)
-                                data = buffer.getvalue()
-                            if len(data) < len(doc.xref_stream_raw(xref)):
-                                doc[item["page"]].replace_image(xref, stream=data)
-            except (RuntimeError, ValueError, OSError):
-                logging.getLogger(__name__).warning("Gambar xref %s dipertahankan karena tidak dapat dikompresi.", xref, exc_info=True)
+                for key, reference, width, height in image_placements(page):
+                    item = images.setdefault(reference, [page, key, 0, 0])
+                    item[2] = max(item[2], width)
+                    item[3] = max(item[3], height)
+            except (PyPdfError, OSError, ValueError, TypeError, RecursionError):
+                # A shared image may occur in content whose geometry could not be read.
+                logging.getLogger(__name__).warning("Kompresi gambar dilewati karena posisi gambar tidak dapat dibaca.", exc_info=True)
+                images.clear()
+                break
             if progress_callback:
-                progress_callback(0.3 + 0.6 * (position + 1) / max(1, len(images)))
+                progress_callback(0.3 * (page_number + 1) / len(writer.pages))
+        for position, (reference, (page, key, width, height)) in enumerate(images.items()):
+            try:
+                _compress_image(page, key, reference, width, height, COMPRESSION_LEVELS[level], target_dpi)
+            except (PyPdfError, RuntimeError, ValueError, TypeError, KeyError, OSError, Image.DecompressionBombError):
+                logging.getLogger(__name__).warning("Gambar %s dipertahankan karena tidak dapat dikompresi.", reference.idnum, exc_info=True)
+            if progress_callback:
+                progress_callback(0.3 + 0.6 * (position + 1) / len(images))
         with _staged_output(target) as temporary:
-            doc.save(temporary, garbage=4, deflate=True)
+            writer.compress_identical_objects(remove_duplicates=True, remove_unreferenced=True)
+            writer.write(temporary)
             if temporary.stat().st_size >= original_size:
                 shutil.copyfile(compress_filepath, temporary)
     if progress_callback:

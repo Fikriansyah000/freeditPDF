@@ -1,16 +1,28 @@
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName = 'Signed')]
 param(
-    [Parameter(Mandatory)]
+    [Parameter(Mandatory, ParameterSetName = 'Signed')]
     [ValidatePattern('^[A-Fa-f0-9]{40}$')]
     [string] $CertificateThumbprint,
 
+    [Parameter(ParameterSetName = 'Signed')]
     [switch] $Test,
+
+    [Parameter(ParameterSetName = 'Signed')]
     [uri] $TimestampUrl,
+
+    [Parameter(Mandatory, ParameterSetName = 'Store')]
+    [switch] $Store,
+
+    [Parameter(Mandatory, ParameterSetName = 'UnsignedWeb')]
+    [ValidateNotNullOrEmpty()]
+    [string] $UnsignedWebPublisher,
+
     [string] $SdkBin
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+$requiresSigning = $PSCmdlet.ParameterSetName -eq 'Signed'
 
 function Invoke-BuildTool {
     param([string] $Tool, [string[]] $Arguments)
@@ -34,7 +46,7 @@ if (-not $SdkBin) {
         Where-Object {
             $_.Name -match '^\d+\.\d+\.\d+\.\d+$' -and
             (Test-Path -LiteralPath (Join-Path $_.FullName 'x64/MakeAppx.exe')) -and
-            (Test-Path -LiteralPath (Join-Path $_.FullName 'x64/SignTool.exe'))
+            (-not $requiresSigning -or (Test-Path -LiteralPath (Join-Path $_.FullName 'x64/SignTool.exe')))
         } |
         Sort-Object { [version] $_.Name } -Descending |
         Select-Object -First 1
@@ -42,30 +54,41 @@ if (-not $SdkBin) {
     $SdkBin = Join-Path $sdk.FullName 'x64'
 }
 $makeAppx = (Resolve-Path -LiteralPath (Join-Path $SdkBin 'MakeAppx.exe')).Path
-$signTool = (Resolve-Path -LiteralPath (Join-Path $SdkBin 'SignTool.exe')).Path
 $python = (Resolve-Path -LiteralPath (Join-Path $project '.venv/Scripts/python.exe')).Path
 
-$testPublisher = 'CN=Fredit PDF Uji'
-$certificate = Get-Item -LiteralPath "Cert:\CurrentUser\My\$CertificateThumbprint"
-if (-not $certificate.HasPrivateKey -or $certificate.NotAfter -le (Get-Date)) {
-    throw 'The signing certificate must have an accessible private key and be unexpired.'
-}
-if ($Test) {
-    if ($certificate.Subject -cne $testPublisher -or $certificate.Issuer -cne $testPublisher) {
-        throw "The test signing certificate must be self-signed with subject $testPublisher."
+if ($Store) {
+    $channel = 'store'
+    $storeIdentity = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $PSScriptRoot 'store-identity.json') | ConvertFrom-Json
+} elseif (-not $requiresSigning) {
+    $channel = 'unsigned-web'
+    $publisherName = [Security.Cryptography.X509Certificates.X500DistinguishedName]::new($UnsignedWebPublisher)
+    if ([string]::IsNullOrWhiteSpace($publisherName.Name)) {
+        throw 'Provide the signing certificate subject for the unsigned web package.'
     }
-    $channel = 'test'
 } else {
-    if ($certificate.Subject -eq $certificate.Issuer -or $certificate.Subject -eq $testPublisher) {
-        throw 'A production package requires a certificate from a trusted issuer.'
+    $testPublisher = 'CN=Fredit PDF Uji'
+    $signTool = (Resolve-Path -LiteralPath (Join-Path $SdkBin 'SignTool.exe')).Path
+    $certificate = Get-Item -LiteralPath "Cert:\CurrentUser\My\$CertificateThumbprint"
+    if (-not $certificate.HasPrivateKey -or $certificate.NotAfter -le (Get-Date)) {
+        throw 'The signing certificate must have an accessible private key and be unexpired.'
     }
-    if (-not $TimestampUrl) {
-        throw 'A production package requires an RFC 3161 timestamp URL.'
+    if ($Test) {
+        if ($certificate.Subject -cne $testPublisher -or $certificate.Issuer -cne $testPublisher) {
+            throw "The test signing certificate must be self-signed with subject $testPublisher."
+        }
+        $channel = 'test'
+    } else {
+        if ($certificate.Subject -eq $certificate.Issuer -or $certificate.Subject -eq $testPublisher) {
+            throw 'A production package requires a certificate from a trusted issuer.'
+        }
+        if (-not $TimestampUrl) {
+            throw 'A production package requires an RFC 3161 timestamp URL.'
+        }
+        $channel = 'release'
     }
-    $channel = 'release'
-}
-if ($TimestampUrl -and $TimestampUrl.Scheme -notin 'http', 'https') {
-    throw 'The timestamp URL must use HTTP or HTTPS.'
+    if ($TimestampUrl -and $TimestampUrl.Scheme -notin 'http', 'https') {
+        throw 'The timestamp URL must use HTTP or HTTPS.'
+    }
 }
 
 $outputRoot = (New-Item -ItemType Directory -Force -Path (Join-Path $project "dist/msix/$channel")).FullName
@@ -103,12 +126,24 @@ try {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'PackageAssets') -Destination $payload -Recurse
     $manifest = [xml] (Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $PSScriptRoot 'AppxManifest.xml'))
     $manifest.Package.Identity.Version = $versionText
-    $manifest.Package.Identity.Publisher = $certificate.Subject
-    $manifest.Package.Properties.PublisherDisplayName = $certificate.GetNameInfo('SimpleName', $false)
-    if ($Test) {
-        $manifest.Package.Identity.Name = 'FreditPDF.Desktop.Test'
-        $manifest.Package.Properties.DisplayName = 'Fredit PDF (Uji)'
-        $manifest.Package.Applications.Application.VisualElements.DisplayName = 'Fredit PDF (Uji)'
+    if ($Store) {
+        $manifest.Package.Identity.Name = $storeIdentity.packageName
+        $manifest.Package.Identity.Publisher = $storeIdentity.publisher
+        $manifest.Package.Properties.PublisherDisplayName = $storeIdentity.publisherDisplayName
+        $manifest.Package.Properties.DisplayName = $storeIdentity.displayName
+        $manifest.Package.Applications.Application.VisualElements.DisplayName = $storeIdentity.displayName
+    } elseif (-not $requiresSigning) {
+        $manifest.Package.Identity.Publisher = $UnsignedWebPublisher
+        $manifest.Package.Properties.DisplayName = 'Freedit PDF'
+        $manifest.Package.Applications.Application.VisualElements.DisplayName = 'Freedit PDF'
+    } else {
+        $manifest.Package.Identity.Publisher = $certificate.Subject
+        $manifest.Package.Properties.PublisherDisplayName = $certificate.GetNameInfo('SimpleName', $false)
+        if ($Test) {
+            $manifest.Package.Identity.Name = 'FreditPDF.Desktop.Test'
+            $manifest.Package.Properties.DisplayName = 'Fredit PDF (Uji)'
+            $manifest.Package.Applications.Application.VisualElements.DisplayName = 'Fredit PDF (Uji)'
+        }
     }
     $manifest.Save((Join-Path $payload 'AppxManifest.xml'))
 
@@ -120,33 +155,35 @@ try {
         throw "MakeAppx.exe exited with code $LASTEXITCODE."
     }
     Write-Output "MakeAppx validated and created $packageName"
-    $timestamp = @()
-    if ($TimestampUrl) { $timestamp = @('/tr', $TimestampUrl.AbsoluteUri, '/td', 'SHA256') }
-    Invoke-BuildTool $signTool (
-        @('sign', '/s', 'My', '/sha1', $certificate.Thumbprint, '/fd', 'SHA256') + $timestamp + @($package)
-    )
-
-    $signature = Get-AuthenticodeSignature -LiteralPath $package
-    if (-not $signature.SignerCertificate -or $signature.SignerCertificate.Thumbprint -ne $certificate.Thumbprint) {
-        throw "Windows could not confirm the expected signer ($($signature.Status)): $($signature.StatusMessage)"
-    }
-    # Windows PowerShell can report CERT_E_UNTRUSTEDROOT as UnknownError.
-    $untrustedRootMessage = [ComponentModel.Win32Exception]::new([int] 0x800B0109).Message
-    if ($signature.Status -eq 'Valid') {
-        Invoke-BuildTool $signTool @('verify', '/pa', '/v', $package)
-    } elseif ($Test -and $signature.StatusMessage.Trim().TrimEnd('.') -eq $untrustedRootMessage.Trim().TrimEnd('.')) {
-        Write-Warning 'Windows does not trust this test certificate. Install on a dedicated test device after approving that certificate.'
-    } else {
-        throw "Windows signature verification failed ($($signature.Status)): $($signature.StatusMessage)"
-    }
-    if ($TimestampUrl -and -not $signature.TimeStamperCertificate) {
-        throw 'The signed package does not have a verifiable timestamp.'
-    }
-    if ($Test) {
-        [System.IO.File]::WriteAllBytes(
-            (Join-Path $output.FullName 'Fredit PDF Uji.cer'),
-            $certificate.Export('Cert')
+    if ($requiresSigning) {
+        $timestamp = @()
+        if ($TimestampUrl) { $timestamp = @('/tr', $TimestampUrl.AbsoluteUri, '/td', 'SHA256') }
+        Invoke-BuildTool $signTool (
+            @('sign', '/s', 'My', '/sha1', $certificate.Thumbprint, '/fd', 'SHA256') + $timestamp + @($package)
         )
+
+        $signature = Get-AuthenticodeSignature -LiteralPath $package
+        if (-not $signature.SignerCertificate -or $signature.SignerCertificate.Thumbprint -ne $certificate.Thumbprint) {
+            throw "Windows could not confirm the expected signer ($($signature.Status)): $($signature.StatusMessage)"
+        }
+        # Windows PowerShell can report CERT_E_UNTRUSTEDROOT as UnknownError.
+        $untrustedRootMessage = [ComponentModel.Win32Exception]::new([int] 0x800B0109).Message
+        if ($signature.Status -eq 'Valid') {
+            Invoke-BuildTool $signTool @('verify', '/pa', '/v', $package)
+        } elseif ($Test -and $signature.StatusMessage.Trim().TrimEnd('.') -eq $untrustedRootMessage.Trim().TrimEnd('.')) {
+            Write-Warning 'Windows does not trust this test certificate. Install on a dedicated test device after approving that certificate.'
+        } else {
+            throw "Windows signature verification failed ($($signature.Status)): $($signature.StatusMessage)"
+        }
+        if ($TimestampUrl -and -not $signature.TimeStamperCertificate) {
+            throw 'The signed package does not have a verifiable timestamp.'
+        }
+        if ($Test) {
+            [System.IO.File]::WriteAllBytes(
+                (Join-Path $output.FullName 'Fredit PDF Uji.cer'),
+                $certificate.Export('Cert')
+            )
+        }
     }
     $hash = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash
     Set-Content -LiteralPath (Join-Path $output.FullName "$packageName.sha256") -Value "$hash  $packageName" -Encoding Ascii

@@ -1,34 +1,65 @@
 """Integration tests use actual PDFs, page text and rendered image content."""
 from pathlib import Path
+from contextlib import closing
 import hashlib
-import io
 import tempfile
 import unittest
 
-import fitz
 from PIL import Image
+from pypdf import PdfReader, PdfWriter
+from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, NameObject, NumberObject
+from pypdfium2 import PdfDocument
 
 from core.pdf_ops import (
     do_compress_pdf, do_merge_pdfs, do_split_all, do_split_custom, do_split_grouped,
     get_compress_info, open_pdf, parse_pages, validate_name,
 )
+from core.pdf_preview import render_page
 from core.utils import resource_path
 
 
+def _dictionary(values):
+    return DictionaryObject({NameObject(key): value for key, value in values.items()})
+
+
+def _page(writer, label, prefix=b"", images=None, y=410):
+    page = writer.add_blank_page(width=360, height=480)
+    font = _dictionary({"/Type": NameObject("/Font"), "/Subtype": NameObject("/Type1"), "/BaseFont": NameObject("/Helvetica")})
+    resources = {"/Font": _dictionary({"/F1": font})}
+    if images:
+        resources["/XObject"] = _dictionary(images)
+    page[NameObject("/Resources")] = _dictionary(resources)
+    contents = DecodedStreamObject()
+    contents.set_data(prefix + f"BT /F1 22 Tf 42 {y} Td ({label}) Tj ET".encode("ascii"))
+    page.replace_contents(contents)
+    return page
+
+
 def make_pdf(path, labels=("Page A", "Page B", "Page C")):
-    with fitz.open() as doc:
-        for i, label in enumerate(labels):
-            page = doc.new_page(width=360, height=480)
-            page.draw_rect(fitz.Rect(28, 28, 332, 100), color=None, fill=(0.1, 0.3 + i * 0.1, 0.7))
-            page.insert_text((42, 70), label, fontsize=22, color=(1, 1, 1))
-            page.insert_text((42, 140), "Fredit PDF test document", fontsize=12)
-        doc.save(path)
+    writer = PdfWriter()
+    for label in labels:
+        _page(writer, label, b"0.1 0.3 0.7 rg 28 380 304 72 re f 1 1 1 rg ")
+    writer.write(path)
     return str(path)
 
 
 def texts(path):
-    with fitz.open(path) as doc:
-        return [page.get_text().strip().splitlines()[0] for page in doc]
+    with Path(path).open("rb") as source:
+        return [page.extract_text().strip().splitlines()[0] for page in PdfReader(source).pages]
+
+
+def _image_reference(writer, image, mask=None):
+    stream = DecodedStreamObject()
+    stream.set_data(image.tobytes())
+    stream.update(_dictionary({
+        "/Type": NameObject("/XObject"), "/Subtype": NameObject("/Image"),
+        "/Width": NumberObject(image.width), "/Height": NumberObject(image.height),
+        "/ColorSpace": NameObject("/DeviceGray" if image.mode == "L" else "/DeviceRGB"),
+        "/BitsPerComponent": NumberObject(8),
+    }))
+    if mask is not None:
+        stream[NameObject("/SMask")] = mask
+    return writer._add_object(stream.flate_encode())
 
 
 class PDFOperationsTest(unittest.TestCase):
@@ -164,14 +195,23 @@ class PDFOperationsTest(unittest.TestCase):
 
     def test_encrypted_and_corrupt_pdf_errors(self):
         locked = self.folder / "locked.pdf"
-        with fitz.open(self.source) as doc:
-            doc.save(locked, encryption=fitz.PDF_ENCRYPT_AES_256, user_pw="test", owner_pw="owner")
+        writer = PdfWriter(clone_from=self.source)
+        writer.encrypt("test", "owner", algorithm="AES-256")
+        writer.write(locked)
         bad = self.folder / "bad.pdf"
         bad.write_text("not a PDF")
         for source in (locked, bad):
             with self.subTest(source=source), self.assertRaises(ValueError):
                 with open_pdf(source):
                     pass
+
+    def test_pdf_with_empty_user_password_can_be_split(self):
+        protected = self.folder / "permissions.pdf"
+        writer = PdfWriter(clone_from=self.source)
+        writer.encrypt("", "owner", algorithm="AES-256")
+        writer.write(protected)
+        output = do_split_custom(protected, "2", "from-protected", self.folder)
+        self.assertEqual(texts(output), ["Page B"])
 
     def test_compress_text_preserved_and_never_larger(self):
         original, size, reduction, output = do_compress_pdf(self.source, "compressed", self.folder, "Sedang (Seimbang)", 100)
@@ -182,21 +222,18 @@ class PDFOperationsTest(unittest.TestCase):
     def make_image_pdf(self, mode="RGB", transparent=False):
         source = self.folder / f"image_{mode}.pdf"
         image = Image.effect_noise((1200, 1600), 70).convert(mode)
-        if transparent:
-            image = image.convert("RGBA")
-            image.putalpha(100)
-        with io.BytesIO() as buffer:
-            image.save(buffer, format="PNG")
-            data = buffer.getvalue()
-        image.close()
-        with fitz.open() as doc:
-            page = doc.new_page(width=360, height=480)
-            xref = page.insert_image(fitz.Rect(36, 36, 324, 420), stream=data)
-            page.insert_text((36, 450), "Image document")
-            page = doc.new_page(width=360, height=480)
-            page.insert_image(fitz.Rect(72, 72, 216, 264), xref=xref)
-            page.insert_text((36, 450), "Shared image")
-            doc.save(source)
+        writer = PdfWriter()
+        writer.pdf_header = "%PDF-1.4"
+        with image:
+            mask = None
+            if transparent:
+                with Image.new("L", image.size, color=100) as alpha:
+                    mask = _image_reference(writer, alpha)
+            reference = _image_reference(writer, image, mask)
+        images = {"/Picture": reference}
+        _page(writer, "Image document", b"q 288 0 0 384 36 60 cm /Picture Do Q ", images, y=30)
+        _page(writer, "Shared image", b"q 144 0 0 192 72 216 cm /Picture Do Q ", images, y=30)
+        writer.write(source)
         return source
 
     def test_grayscale_and_shared_images_compressed_once_at_actual_dpi(self):
@@ -205,21 +242,44 @@ class PDFOperationsTest(unittest.TestCase):
         original, size, _, output = do_compress_pdf(source, "gray", self.folder, "Sedang (Seimbang)", 100, progress.append)
         self.assertLess(size, original)
         self.assertEqual(texts(output), ["Image document", "Shared image"])
-        with fitz.open(output) as doc:
-            info = doc[0].get_images()[0]
-            self.assertLessEqual(abs(info[2] - 400), 1)
-            self.assertLessEqual(abs(info[3] - 533), 1)
-            self.assertEqual(doc[1].get_images()[0][0], info[0])
+        with Path(output).open("rb") as stream:
+            doc = PdfReader(stream)
+            image = doc.pages[0].images["/Picture"]
+            self.assertLessEqual(abs(image.image.width - 400), 1)
+            self.assertLessEqual(abs(image.image.height - 533), 1)
+            self.assertEqual(doc.pages[1].images["/Picture"].indirect_reference, image.indirect_reference)
         self.assertEqual(progress[-1], 1)
         self.assertEqual(progress, sorted(progress))
 
     def test_transparency_render_preserved(self):
         source = self.make_image_pdf(transparent=True)
         _, _, _, output = do_compress_pdf(source, "transparent", self.folder, "Tinggi (Ukuran Kecil)", 72)
-        with fitz.open(source) as before, fitz.open(output) as after:
+        with closing(PdfDocument(source)) as before, closing(PdfDocument(output)) as after:
             for i in range(len(before)):
-                self.assertEqual(hashlib.sha256(before[i].get_pixmap().samples).hexdigest(),
-                                 hashlib.sha256(after[i].get_pixmap().samples).hexdigest())
+                with render_page(before, i, 360, 480) as first, render_page(after, i, 360, 480) as second:
+                    self.assertEqual(hashlib.sha256(first.tobytes()).digest(), hashlib.sha256(second.tobytes()).digest())
+
+    def test_rotated_image_inside_form_uses_physical_dpi(self):
+        source = self.folder / "rotated-image.pdf"
+        writer = PdfWriter()
+        with Image.effect_noise((1200, 1600), 70) as image:
+            picture = _image_reference(writer, image)
+        form = DecodedStreamObject()
+        form.set_data(b"q 0 288 -384 0 384 0 cm /Picture Do Q")
+        form.update(_dictionary({
+            "/Type": NameObject("/XObject"), "/Subtype": NameObject("/Form"),
+            "/BBox": ArrayObject([NumberObject(value) for value in (0, 0, 384, 288)]),
+            "/Resources": _dictionary({"/XObject": _dictionary({"/Picture": picture})}),
+        }))
+        _page(writer, "Rotated image", b"q 0.5 0 0 0.5 36 80 cm /Form Do Q ",
+              {"/Form": writer._add_object(form)})
+        writer.write(source)
+
+        _, _, _, output = do_compress_pdf(source, "rotated", self.folder, "Sedang (Seimbang)", 100)
+        image = PdfReader(output).pages[0].images["/Form", "/Picture"].image
+        self.assertLessEqual(abs(image.size[0] - 200), 1)
+        self.assertLessEqual(abs(image.size[1] - 267), 1)
+        self.assertEqual(texts(output), ["Rotated image"])
 
     def test_compression_info_and_invalid_parameters(self):
         _, pages, images = get_compress_info(self.source)

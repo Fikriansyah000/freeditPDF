@@ -1,6 +1,6 @@
 # Fredit PDF
 
-Aplikasi desktop Windows untuk mengolah PDF secara lokal dan offline. Dibangun dengan Python, CustomTkinter, PyMuPDF, dan Pillow.
+Aplikasi desktop Windows untuk mengolah PDF secara lokal dan offline. Dibangun dengan Python dan CustomTkinter. `pypdf` menangani pengolahan halaman, `pypdfium2` menangani pratinjau, dan Pillow menangani pengolahan gambar.
 
 ## Jalankan aplikasi
 
@@ -27,7 +27,7 @@ python -m venv .venv
   - **Pisah per rentang** menyimpan satu PDF untuk setiap bagian yang dipisahkan dengan koma. Masukan `1-3, 4-6, 9` menghasilkan tiga PDF dalam folder baru.
   - **Pisah per jumlah halaman** membagi dokumen secara berurutan ke folder baru. Jika dipilih 5 halaman per file, dokumen 12 halaman menghasilkan tiga PDF berisi 5, 5, dan 2 halaman.
 - **Gabung PDF:** tambahkan beberapa PDF, tentukan halaman dari masing-masing file, lalu seret kartu pratinjau untuk mengatur urutannya. Kolom halaman kosong mengambil semua halaman. Tombol **Tinjau** membuka pratinjau dokumen; tombol **Susun halaman** kembali ke susunan hasil.
-- **Kompres PDF:** tiga tingkat kualitas dan pilihan 72, 100, atau 150 DPI. Teks dan elemen vektor tetap dipertahankan, sementara gambar transparan tidak dikonversi. Hasil tidak akan lebih besar daripada sumber.
+- **Kompres PDF:** tiga tingkat kualitas dan pilihan 72, 100, atau 150 DPI. Aplikasi mengoptimalkan gambar RGB dan abu-abu yang bisa diproses tanpa meratakan halaman. Teks, elemen vektor, dan gambar transparan dipertahankan. Hasil maksimal sebesar sumber.
 - **Pratinjau:** navigasi halaman, tema sistem/terang/gelap, indikator proses, dan tombol membuka folder hasil. `Ctrl+O` memilih dokumen.
 
 Folder tujuan awal mengikuti lokasi dokumen pertama dan bisa diubah. Nama file `.pdf` ditambahkan otomatis. File sumber dan hasil yang sudah ada tidak ditimpa; gunakan nama baru untuk mengulang proses. Hasil baru dipublikasikan setelah proses penyimpanan selesai.
@@ -62,7 +62,7 @@ Pengujian mencakup isi dan urutan halaman PDF yang benar-benar dihasilkan, perli
 
 | Temuan | Perbaikan |
 | --- | --- |
-| Pemisahan khusus memakai `PdfReader` dan `PdfWriter` tanpa impor | Semua operasi halaman menggunakan satu modul inti PyMuPDF |
+| Pemisahan khusus memakai `PdfReader` dan `PdfWriter` tanpa impor | Pisah dan gabung memakai operasi teruji di `core/pdf_ops.py` |
 | Tombol tinjau gabung memanggil metode yang tidak tersedia | Pratinjau dokumen tersambung ke pengelola pratinjau yang sama |
 | Rentang terbalik, nol, atau halaman di luar batas belum ditolak secara konsisten | Parser terpusat memvalidasi format dan jumlah halaman sebelum menulis |
 | Hasil dapat menimpa sumber atau file lain | Validasi nama dan tujuan, file sementara, lalu publikasi tanpa menimpa |
@@ -89,4 +89,6 @@ tests/                  # pengujian operasi dan integrasi GUI
 Fredit PDF.spec         # konfigurasi paket Windows
 ```
 
-Direktori awal belum memiliki metadata Git. Untuk pelacakan perubahan selanjutnya, inisialisasi repositori sesuai kebutuhan. Sebelum distribusi komersial, periksa ketentuan lisensi dependensi, termasuk PyMuPDF.
+## Lisensi
+
+Kode Freedit PDF menggunakan [lisensi MIT](LICENSE). Komponen pihak ketiga memakai lisensi masing-masing. Build Windows menyertakan berkas lisensi dari dependensi yang dipaketkan, termasuk PDFium dan komponen bawaannya, di folder `licenses/` dalam paket aplikasi.

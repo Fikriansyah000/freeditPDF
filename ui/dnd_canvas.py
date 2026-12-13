@@ -1,8 +1,11 @@
 import tkinter as tk
+from contextlib import closing
 import customtkinter as ctk
-import fitz
-from PIL import Image, ImageTk
+from PIL import ImageTk
+from pypdfium2 import PdfDocument
 import os
+
+from core.pdf_preview import render_page
 
 class DNDCanvasManager:
     def __init__(self, parent_frame, font_main, font_small):
@@ -63,13 +66,8 @@ class DNDCanvasManager:
             return self.thumbnail_cache[cache_key]
             
         try:
-            with fitz.open(filepath) as doc:
-                page = doc.load_page(page_idx)
-                scale = min(self.thumb_width / page.rect.width, self.thumb_height / page.rect.height)
-                pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), colorspace=fitz.csRGB, alpha=False)
-            img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-            img.thumbnail((self.thumb_width, self.thumb_height), Image.Resampling.LANCZOS)
-            photo = ImageTk.PhotoImage(img)
+            with closing(PdfDocument(filepath)) as doc, render_page(doc, page_idx, self.thumb_width, self.thumb_height) as image:
+                photo = ImageTk.PhotoImage(image)
             if len(self.thumbnail_cache) >= 128:
                 self.thumbnail_cache.pop(next(iter(self.thumbnail_cache)))
             self.thumbnail_cache[cache_key] = photo

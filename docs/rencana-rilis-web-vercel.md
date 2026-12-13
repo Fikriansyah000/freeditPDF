@@ -34,9 +34,30 @@ $paketRilis = 'dist/msix/release/1.0.0.0/FreditPDF-release-1.0.0.0-x64.msix'
 
 Untuk pembaruan, naikkan nomor versi di `packaging/msix/version.txt`, bangun dan tanda tangani paket, lalu jalankan perintah persiapan untuk paket tersebut. Skrip menyimpan paket di direktori versi baru dan memperbarui `.appinstaller` di alamat yang sama.
 
+## Jalur penandatanganan gratis melalui SignPath
+
+Pemilik proyek memilih menyiapkan Freedit PDF sebagai proyek *open source*. Kode aplikasi menggunakan [lisensi MIT](../LICENSE). Berkas lisensi pustaka pihak ketiga ikut disertakan oleh build Windows.
+
+1. Migrasikan pisah, gabung, dan kompresi ke `pypdf` bersama Pillow. Gunakan `pypdfium2` untuk pratinjau dan miniatur. Pertahankan empat mode pisah, uji urutan dan duplikasi halaman, lalu uji batas ukuran file, DPI, gambar bersama, dan transparansi. [Syarat SignPath](https://signpath.org/terms)
+2. Jalankan [workflow kandidat MSIX](../.github/workflows/build-web-msix.yml) di GitHub Actions setelah kode ditinjau dan tersedia di branch utama. Workflow menggunakan runner Windows GitHub dan menyimpan MSIX serta SHA-256 sebagai artefak build. Pembuat paket memakai penerbit contoh sampai layanan penandatanganan menetapkan nilai *Subject*. [Integrasi GitHub untuk SignPath](https://docs.signpath.io/trusted-build-systems/github)
+3. Gunakan `build-msix.ps1 -UnsignedWebPublisher <subject-sertifikat>` untuk menghasilkan paket masukan bagi layanan penandatanganan tanpa memerlukan sertifikat lokal. Nilai penerbit harus sama persis dengan *Subject* yang diberikan layanan penandatanganan. Keluaran berada di `dist/msix/unsigned-web/<versi>/`. [Persyaratan penandatanganan MSIX di SignPath](https://docs.signpath.io/artifact-configuration/reference)
+4. Setelah hasil bertanda tangan diterima, verifikasi penanda tangan dan stempel waktu. Simpan salinan hasilnya dengan nama `FreditPDF-release-<versi>-x64.msix` dan jalankan skrip persiapan produksi. Pertahankan nama paket dan penerbit tersebut pada pembaruan berikutnya.
+
+Keluaran `unsigned-web` adalah masukan untuk penandatangan. Halaman unduh publik digunakan untuk rilis bertanda tangan.
+
 ## Hasil verifikasi 13 Desember 2026
 
 - [Halaman Vercel](https://freeditpdf-vercel.vercel.app/) mengembalikan `200 OK` dan menampilkan status **Installer web sedang disiapkan**. Alamat `.appinstaller` dan MSIX produksi mengembalikan `404` sampai kedua file dirilis.
 - Simulasi di browser memverifikasi tombol unduh, transisi versi `1.0.0.0` ke `1.0.1.0`, penanganan paket yang belum tersedia, dan penolakan identitas paket uji oleh halaman publik.
 - Skrip persiapan menghasilkan `.appinstaller` uji dengan `HoursBetweenUpdateChecks="0"`. SHA-256 paket uji yang disalin cocok dengan paket sumber.
 - Penandatanganan produksi, penerbitan paket web, dan uji pemasangan serta pembaruan pada Windows menunggu paket MSIX produksi.
+- Build lokal `unsigned-web` lulus 26 pengujian. Identitas `FreditPDF.Desktop`, arsitektur x64, penerbit contoh, status tanpa tanda tangan, dan SHA-256 diperiksa. Paket verifikasi disimpan di `build/unsigned-web-validation/`.
+- Uji terpisah pada PDF contoh memverifikasi urutan dan duplikasi halaman melalui `pypdf`, pratinjau melalui `pypdfium2`, serta kompresi gambar yang dipakai dua halaman dengan teks tetap bisa diekstrak. Hasil ini masih berupa uji kandidat pustaka. Aplikasi dan paket verifikasi di atas masih memakai PyMuPDF.
+
+## Verifikasi migrasi PDF
+
+- Pisah tiap halaman, nama kustom, pemisahan rentang, pemisahan per jumlah halaman, dan urutan gabungan memakai `pypdf`. Pengujian juga memastikan file sumber dan hasil yang sudah ada tetap aman saat proses gagal.
+- Pratinjau dan miniatur memakai PDFium. Kompresi mempertahankan teks dan vektor, menghitung resolusi dari ukuran terbesar setiap gambar bersama, dan melewati gambar dengan transparansi, masker, atau ruang warna khusus. Jika file baru lebih besar, aplikasi menyimpan salinan file sumber.
+- Build Windows lokal lulus 28 pengujian, termasuk alur antarmuka, gambar diputar di dalam form PDF, pemberlakuan DPI, transparansi, dan PDF yang dapat dibuka dengan kata sandi pengguna kosong.
+- Paket MSIX kandidat berisi PDFium, lisensi MIT proyek, dan berkas lisensi dependensi. Pemeriksaan arsip dan SHA-256 lulus. Kode aplikasi, tes, dan paket kandidat terbaru sudah bebas dari runtime PyMuPDF.
+- Terbitkan paket web setelah layanan penandatanganan menyediakan identitas penerbit produksi dan paket bertanda tangan berhasil diverifikasi. Paket yang dibuat dengan penerbit contoh digunakan untuk verifikasi build.
